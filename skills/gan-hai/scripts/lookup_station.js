@@ -6,10 +6,16 @@
 const fs = require('fs');
 const path = require('path');
 
-const query = process.argv[2] || '';
+const query = (process.argv[2] || '').trim();
 
-const areaData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'near-areas.json'), 'utf-8'));
-const detailData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tide-stations.json'), 'utf-8'));
+let areaData, detailData;
+try {
+    areaData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'near-areas.json'), 'utf-8'));
+    detailData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tide-stations.json'), 'utf-8'));
+} catch (e) {
+    console.log(JSON.stringify({ error: '数据文件读取失败: ' + e.message }));
+    process.exit(1);
+}
 
 const areas = areaData.Data;       // [{ID, AreaName}]
 const stations = detailData.Data;  // [{Code, Name, AreaID}]
@@ -24,8 +30,7 @@ if (query === '') {
         type: 'area',
         areas: areas,
         stations: [],
-        stationCount: 0,
-        hint: '请选择区域后再查站点'
+        stationCount: 0
     }, null, 2));
     process.exit(0);
 }

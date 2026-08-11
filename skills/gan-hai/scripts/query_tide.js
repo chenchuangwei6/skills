@@ -5,10 +5,13 @@
  * 输出: JSON 格式的完整潮汐表
  */
 const https = require('https');
-const url = require('url');
 
 const code = process.argv[2];
-const date = process.argv[3] || new Date().toISOString().slice(0, 10);
+
+// 默认日期取系统本地时区的今天 (toISOString 返回 UTC 日期，凌晨查询会差一天)
+const now = new Date();
+const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+const date = process.argv[3] || today;
 
 if (!code) {
     console.log(JSON.stringify({ error: '请提供站点代码，如: node scripts/query_tide.js NT1005 2026-07-05' }));
@@ -28,7 +31,7 @@ const postData = `ApiRequest=${encodeURIComponent(JSON.stringify({
     Data: { code: code, date: date }
 }))}`;
 
-const parsedUrl = new url.URL(apiUrl);
+const parsedUrl = new URL(apiUrl);
 const options = {
     hostname: parsedUrl.hostname,
     port: parsedUrl.port || 443,
@@ -38,14 +41,17 @@ const options = {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Content-Length': Buffer.byteLength(postData)
     },
-    timeout: 15000,
-    rejectUnauthorized: false
+    timeout: 15000
 };
 
 const req = https.request(options, (res) => {
     let body = '';
     res.on('data', chunk => body += chunk);
     res.on('end', () => {
+        if (res.statusCode !== 200) {
+            console.log(JSON.stringify({ error: 'API 返回状态码 ' + res.statusCode, body: body.substring(0, 300) }, null, 2));
+            process.exit(1);
+        }
         try {
             const raw = JSON.parse(body);
             if (!raw.State || !raw.Data) {
@@ -76,6 +82,21 @@ req.write(postData);
 req.end();
 
 /**
+ * 判断事件为高潮还是低潮: 比较事件时刻与相邻整点的逐时潮高
+ * 事件高度不低于左右两侧整点则为高潮(波峰)，否则为低潮(波谷)
+ * 逐时数据缺失时返回均值法兜底结果
+ */
+function classifyTideType(time, height, sub, fallbackType) {
+    const h = parseInt(time.split(':')[0], 10);
+    const prev = h > 0 ? sub['a' + (h - 1)] : null;
+    const next = h < 23 ? sub['a' + (h + 1)] : null;
+    if (prev == null && next == null) return fallbackType;
+    const left = prev != null ? prev : height;
+    const right = next != null ? next : height;
+    return height >= left && height >= right ? '高潮' : '低潮';
+}
+
+/**
  * 格式化潮汐数据
  */
 function formatTideData(data, queryDate) {
@@ -91,11 +112,13 @@ function formatTideData(data, queryDate) {
         }
     }
 
-    // 判断高低潮: 高于平均值为高潮，低于为低潮
+    // 判断高低潮: 事件是潮位曲线的极值点，比较事件时刻与相邻整点潮高
     if (events.length > 0) {
+        // 均值法仅作为逐时数据缺失时的兜底
         const avgHeight = events.reduce((sum, e) => sum + e.height, 0) / events.length;
         events.forEach(e => {
-            e.type = e.height >= avgHeight ? '高潮' : '低潮';
+            const fallbackType = e.height >= avgHeight ? '高潮' : '低潮';
+            e.type = classifyTideType(e.time, e.height, sub, fallbackType);
         });
         // 按时刻排序
         events.sort((a, b) => a.time.localeCompare(b.time));
@@ -128,20 +151,18 @@ function formatTideData(data, queryDate) {
         station: {
             code: site.Code || code,
             name: site.Name || meta.Title || '',
-            coordinate: meta.Coordinate || `(${site.CoordY}°, ${site.CoordX}°)`,
+            coordinate: (meta.Coordinate || (site.CoordY && site.CoordX ? `(${site.CoordY}°, ${site.CoordX}°)` : '')).trim(),
             timezone: meta.TimeArea || '',
             benchmark: meta.Benchmark || ''
         },
         tideEvents: events,
         ganhaiWindows: ganhaiWindows,
-        hourlyHeights: hourlyHeights,
         hourlyTable: hourlyHeights.map((h, i) => ({
             hour: String(i).padStart(2, '0') + ':00',
             height: h
         })),
         trends: generateTrends(hourlyHeights, events, ganhaiWindows),
-        summary: generateSummary(events, ganhaiWindows),
-        rawSubData: sub
+        summary: generateSummary(events, ganhaiWindows)
     };
 }
 
