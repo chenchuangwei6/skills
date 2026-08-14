@@ -1,0 +1,4 @@
+interface:
+  display_name: "写作技巧提炼"
+  short_description: "从优秀文章或创作者中提炼可迁移的写作技巧、结构、风格与高级能力"
+  default_prompt: "使用 $extract-writing-craft 提炼这篇文章的写作技巧、结构与高级能力，输出可复用方法论"
