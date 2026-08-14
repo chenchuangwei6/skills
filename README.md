@@ -1,6 +1,6 @@
 # ccw-skills
 
-Qoder Agent Skills 仓库，存放可被 Qoder Agent 加载和执行的自定义技能。
+自定义技能集合
 
 ## 目录结构
 
