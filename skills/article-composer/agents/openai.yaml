@@ -1,4 +1,0 @@
-interface:
-  display_name: "文章创作"
-  short_description: "根据选题选用写作技巧，交互式追问补料，产出高质量文章"
-  default_prompt: "使用 $article-composer 帮我写一篇关于「主题」的文章"
